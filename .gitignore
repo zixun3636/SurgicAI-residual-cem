@@ -5,3 +5,19 @@
 RL/insert_residual/BC/sparse/seed_999/
 __pycache__/
 *.pyc
+
+# ---- TrainingLab / SARC：排除大型訓練輪次與原始測試輸出 ----
+TrainingLab/training_rounds/
+TrainingLab/courses/
+TrainingLab/cem_studies/
+TrainingLab/pilot_studies/
+TrainingLab/adaptive_studies/
+TrainingLab/evaluation_studies/
+TrainingLab/translation_studies/
+TrainingLab/diagnostic_studies/
+TrainingLab/ambf_verifications/
+TrainingLab/experiments/
+TrainingLab/multistage_evals/*/results.json
+TrainingLab/runtime/
+TrainingLab/local.json
+*:Zone.Identifier

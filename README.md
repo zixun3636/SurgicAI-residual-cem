@@ -7,7 +7,55 @@
 
 > 本 repository 由 SurgicAI 原始程式碼修改而來，原專案說明保留於本頁下方。
 
-## 本專題新增的主要程式（皆位於 `RL/`）
+## 最新進度：SARC（六軸自適應殘差補償）與五階段 AMBF 公平級聯評估（2026-12）
+
+在前述單一方向 CEM 的基礎上，最新策略已升級為 **SARC（Six-Axis Adaptive Residual Compensation）**，並重建 WSL Ubuntu 22.04 下的 **ROS Noetic + AMBF Docker 模擬環境**，完成五階段（`Approach → Place → Insert → Regrasp → Pullout`）實機物理驗證：
+
+- **最新鎖定策略（僅保留最終模型與必要程式，位於 `TrainingLab/`）**：
+  - 凍結基礎策略：`TrainingLab/assets/weights/base_705000.zip`（TD3-HER-BC，705k 步，`0.2 mm / 2.0°`）
+  - 4 步歷史殘差策略：`TrainingLab/assets/weights/sarc_residual_gain10_1258410.zip`（TD3，256×3，1,258,410 步）
+  - 8 維 CEM 校準＋觀測式六軸方向／幅度辨識補償器：`TrainingLab/assets/cem_candidate1/`（`candidate1`）＋ `TrainingLab/code/adaptive_bias.py`
+- **五階段評估關鍵改進（`TrainingLab/eval_multistage_cascade.py`）**：
+  - **無重訓角度斷崖修復（預設 `--fix-angle-cliff`）**：進關標準化＋就近展開、中途連續展開＋遲滯回正（根除 `Pullout` 跨 ±180° 累加發散至 460°–1567°）、雙歐拉分支等價判定＋SO(3) 測地線角量測、`measured_cp()` 跨界展開。
+  - **跨模型原生步長公平切換（預設 `--insert-step-mode native`）**：第 1、2、4、5 關皆使用統一官方步長（`RL/Env_info/high_level_step_size.txt`），第 3 關 `Insert` 依各模型訓練原生步長執行（`official` 為 `1.0 mm / 3.0°`，`base705k / sarc_residual / sarc` 為 `0.2 mm / 2.0°`），並同步比較命令／實測物理軌跡長度與實體追蹤誤差。
+- **10 回合 Headless 無干擾五階段公平實測結果（Seeds `1000..1009`，詳見 [`TrainingLab/multistage_evals/20261217_natural_native_10ep/REPORT.md`](TrainingLab/multistage_evals/20261217_natural_native_10ep/REPORT.md)）**：
+
+| 方法 | `Insert` 原生步長 | `P(Insert \| Place)` | 全程完賽率 | Insert 實測軌跡長 (mm) | Insert 命令／實測落差 (mm / SO(3) deg) | Needle→Exit1 (mm) |
+|---|---|---|---|---|---|---|
+| `official` | `1.0 mm / 3.0°` | 8/9 (88.9%) | 7/10 (70.0%) | 21.83 | 7.07 / 16.50° | 6.28 |
+| `base705k` | `0.2 mm / 2.0°` | 7/9 (77.8%) | 6/10 (60.0%) | 18.55 | 4.07 / 18.84° | 4.97 |
+| `sarc_residual` | `0.2 mm / 2.0°` | **9/9 (100.0%)** | **8/10 (80.0%)** | 19.31 | 5.34 / 19.35° | 5.16 |
+| **`sarc`** | `0.2 mm / 2.0°` | **9/9 (100.0%)** | **8/10 (80.0%)** | **18.16** | **3.75** / 17.27° | **4.88** |
+
+> 註：Seed `1009` 四個方法皆於共用的第 1 關 `Approach` 失敗，9/10 回合進入 `Insert`。
+
+### 最新精簡檔案結構（`TrainingLab/` 與 `ros-sim/`）
+
+| 內容 | 路徑 |
+|---|---|
+| SARC 核心（六軸補償、4 步歷史殘差、複合干擾、AMBF 地標相容） | `TrainingLab/code/adaptive_bias.py`、`six_axis_env.py`、`compound_env.py`、`command_insert_env.py`、`utils/scene_compat.py` |
+| 最新鎖定權重與 8D CEM 參數 | `TrainingLab/assets/weights/base_705000.zip`、`sarc_residual_gain10_1258410.zip`、`TrainingLab/assets/cem_candidate1/` |
+| 五階段公平評估與離線單元測試 | `TrainingLab/eval_multistage_cascade.py`、`TrainingLab/tests/test_multistage_cascade.py`、`test_adaptive_bias.py` |
+| ROS Noetic + AMBF Docker 與一鍵測試套件 | `ros-sim/Dockerfile`、`enter-ros.sh`、`run-ambf.sh`、`run-multistage-eval.sh`、`run-fair-multistage-suite.sh`、`verify_ros_ambf.sh` |
+
+```bash
+# 1. 離線驗證角度斷崖修復與步長切換邏輯（免啟動 AMBF）
+python3 TrainingLab/tests/test_multistage_cascade.py -v
+
+# 2. 若在 Ubuntu 22.04 WSL 使用 Docker，先建置 ROS Noetic 容器映像（原生 Ubuntu 20.04 + ROS Noetic 可略過此步）
+docker build --build-arg USERNAME="$USER" --build-arg USER_UID="$(id -u)" --build-arg USER_GID="$(id -g)" \
+  -t surgicai-ros-noetic:latest ros-sim
+
+# 3. 執行 10 回合 Headless 公平五階段評估
+#    - 原生 Ubuntu 20.04 + ROS Noetic 會自動偵測免 Docker 執行（亦可加 --no-docker）
+#    - 加 --gui 可開 3D 視窗；若 AMBF 不在 ~/ambf，可設 AMBF_DIR=/path/to/ambf
+#    - 支援預設情境：natural / handoff / bias_phys / bias_norm / compound_static / compound_flip / measured
+./ros-sim/run-fair-multistage-suite.sh natural --episodes 10
+```
+
+---
+
+## 前期專題程式（皆位於 `RL/`）
 
 | 內容 | 檔案 |
 |---|---|

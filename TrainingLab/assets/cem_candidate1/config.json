@@ -1,0 +1,43 @@
+{
+  "model": "assets/weights/sarc_residual_gain10_1258410.zip",
+  "model_sha256": "b9f39930b2a521f063896d27c16d3b1b8075ee675ff392328cc2be9f2f5042ad",
+  "spec": {
+    "course": {
+      "plan": {
+        "compound": {
+          "controller": "extended",
+          "params": {
+            "positive": [
+              1.0142491031331589,
+              1.061082069922429,
+              1.2442759752816048,
+              -0.3219234759609225,
+              -0.5429436237304888,
+              -0.5830735494289551
+            ],
+            "negative": [
+              1.340547296873855,
+              0.8182167180441423,
+              1.2807471354435975,
+              0.6002808323311499,
+              0.6587185295732215,
+              1.0002426858473272
+            ],
+            "model_sha256": "b9f39930b2a521f063896d27c16d3b1b8075ee675ff392328cc2be9f2f5042ad",
+            "smoke_neutral": false
+          },
+          "axis_options": {
+            "max_bias": 5.0,
+            "probe_values": [
+              2.25,
+              4.25,
+              5.5
+            ],
+            "fit_window": 18,
+            "probe_budget": 12
+          }
+        }
+      }
+    }
+  }
+}
